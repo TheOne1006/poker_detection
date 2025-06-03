@@ -1,1 +1,6 @@
-collection_data/output
+output
+.DS_Store
+tmp
+__pycache__
+video_data/
+*.mp4
