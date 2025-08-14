@@ -25,7 +25,7 @@ CARD_HEIGHT = 210
 RANK_WIDTH = 46
 RANK_HEIGHT = 56
 
-
+classnames = ['10C', '10D', '10H', '10S', '2C', '2D', '2H', '2S', '3C', '3D', '3H', '3S', '4C', '4D', '4H', '4S', '5C', '5D', '5H', '5S', '6C', '6D', '6H', '6S', '7C', '7D', '7H', '7S', '8C', '8D', '8H', '8S', '9C', '9D', '9H', '9S', 'AC', 'AD', 'AH', 'AS', 'JC', 'JD', 'JH', 'JS', 'KC', 'KD', 'KH', 'KS', 'QC', 'QD', 'QH', 'QS', 'R', 'B']
 
 # 获取所有点数和花色
 red_ranks = {
@@ -93,10 +93,10 @@ suits = {
 }
 
 short_suits = {
-    "clubs": 'c',
-    "diamonds": 'd',
-    "hearts": 'h',
-    "spades": 's',
+    "clubs": 'C',
+    "diamonds": 'D',
+    "hearts": 'H',
+    "spades": 'S',
 }
 
 for suit_dir in os.listdir(SUITS_DIR):
@@ -253,7 +253,7 @@ def generate_card(
         # 保存边界框
         with open(os.path.join(OUTPUT_DIR, f"{suit_name}_{rank_name}_{random_num}.txt"), "w") as f:
             ss = short_suits[suit_name]
-            f.write(f"{ss}{rank_name} {bbox[0]} {bbox[1]} {bbox[2]} {bbox[3]}")
+            f.write(f"{rank_name}{ss} {bbox[0]} {bbox[1]} {bbox[2]} {bbox[3]}")
         
     card_count += 1
 
@@ -318,11 +318,11 @@ def generate_jokers(
         # 保存边界框
         with open(os.path.join(OUTPUT_DIR, f"{joker_color}_joker_{random_num}.txt"), "w") as f:
             if joker_color == "red":
-                ss = "r"
+                ss = "R"
             else:
-                ss = "b"
-            rank_name = "j"
-            f.write(f"{ss}{rank_name} {bbox[0]} {bbox[1]} {bbox[2]} {bbox[3]}")
+                ss = "B"
+            # rank_name = "j"
+            f.write(f"{ss} {bbox[0]} {bbox[1]} {bbox[2]} {bbox[3]}")
         
     card_count += 1
 

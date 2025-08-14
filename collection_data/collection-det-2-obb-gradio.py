@@ -250,6 +250,160 @@ def load_origin_image(image_dir, annotation_dir, selected_file):
     
     return image_rgb
 
+# 定义预览模式切换函数
+def toggle_preview_mode(preview_enabled):
+    """切换预览模式"""
+    if preview_enabled:
+        return gr.update(visible=True), gr.update(visible=True)
+    else:
+        return gr.update(visible=False), gr.update(visible=False)
+
+# 定义增强预览函数
+def enhanced_preview(image_dir, annotation_dir, selected_file, preview_mode):
+    """增强预览功能，支持多种预览模式"""
+    if not selected_file:
+        return None, None, "请选择文件"
+    
+    # 构建图片和标注文件的完整路径
+    image_path = os.path.join(image_dir, selected_file)
+    base_name = os.path.splitext(selected_file)[0]
+    label_path = os.path.join(annotation_dir, f"{base_name}.txt")
+    
+    # 检查文件是否存在
+    if not os.path.exists(image_path):
+        return None, None, f"图片文件不存在: {image_path}"
+    if not os.path.exists(label_path):
+        return None, None, f"标注文件不存在: {label_path}"
+    
+    # 读取图片
+    image = cv2.imread(image_path)
+    if image is None:
+        return None, None, "无法读取图片"
+    
+    height, width, _ = image.shape
+    
+    # 读取YOLOv8格式的标注
+    try:
+        with open(label_path, 'r') as f:
+            lines = f.readlines()
+    except Exception as e:
+        return None, None, f"读取标注文件失败: {str(e)}"
+    
+    if preview_mode == "边界框预览":
+        # 绘制标准边界框
+        for line in lines:
+            line = line.strip().split()
+            if len(line) < 5:
+                continue
+            
+            class_id = int(line[0])
+            x_center = float(line[1]) * width
+            y_center = float(line[2]) * height
+            box_width = float(line[3]) * width
+            box_height = float(line[4]) * height
+            
+            x1 = int(x_center - box_width / 2)
+            y1 = int(y_center - box_height / 2)
+            x2 = int(x_center + box_width / 2)
+            y2 = int(y_center + box_height / 2)
+            
+            # 绘制边界框
+            cv2.rectangle(image, (x1, y1), (x2, y2), (0, 255, 0), 2)
+            
+            # 绘制类别标签
+            label = id2classname[class_id]
+            cv2.putText(image, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+    
+    elif preview_mode == "OBB预览":
+        # 绘制OBB标注框
+        for line in lines:
+            line = line.strip().split()
+            if len(line) != 5:
+                continue
+            
+            class_id = int(line[0])
+            x_center = float(line[1]) * width
+            y_center = float(line[2]) * height
+            box_width = float(line[3]) * width
+            box_height = float(line[4]) * height
+            
+            x1 = int(x_center - box_width / 2)
+            y1 = int(y_center - box_height / 2)
+            x2 = int(x_center + box_width / 2)
+            y2 = int(y_center + box_height / 2)
+            
+            # 计算OBB点
+            obb_points = xyxy2obb((x1, y1, x2, y2), 0)
+            points = [(int(obb_points[i]), int(obb_points[i+1])) for i in range(0, len(obb_points), 2)]
+            
+            # 定义不同的颜色
+            colors = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)]
+            
+            # 绘制每个点
+            for i, point in enumerate(points):
+                cv2.circle(image, point, 5, colors[i], -1)
+                
+            # 绘制连接线
+            for i in range(4):
+                pt1 = points[i]
+                pt2 = points[(i + 1) % 4]
+                cv2.line(image, pt1, pt2, colors[i], 2)
+            
+            # 绘制类别标签
+            label = id2classname[class_id]
+            cv2.putText(image, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 2)
+    
+    elif preview_mode == "卡片信息预览":
+        # 显示卡片检测信息
+        card_count = {}
+        for line in lines:
+            line = line.strip().split()
+            if len(line) < 5:
+                continue
+            class_id = int(line[0])
+            class_name = id2classname[class_id]
+            card_count[class_name] = card_count.get(class_name, 0) + 1
+            
+            # 绘制边界框
+            x_center = float(line[1]) * width
+            y_center = float(line[2]) * height
+            box_width = float(line[3]) * width
+            box_height = float(line[4]) * height
+            
+            x1 = int(x_center - box_width / 2)
+            y1 = int(y_center - box_height / 2)
+            x2 = int(x_center + box_width / 2)
+            y2 = int(y_center + box_height / 2)
+            
+            cv2.rectangle(image, (x1, y1), (x2, y2), (255, 0, 255), 2)
+            cv2.putText(image, class_name, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 0, 255), 2)
+        
+        # 在左上角显示统计信息
+        y_offset = 30
+        for card, count in card_count.items():
+            text = f"{card}: {count}"
+            cv2.putText(image, text, (10, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+            y_offset += 25
+    
+    # 将BGR转换为RGB
+    image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    
+    # 生成统计信息
+    total_cards = len(lines)
+    card_types = {}
+    for line in lines:
+        line = line.strip().split()
+        if len(line) >= 1:
+            class_id = int(line[0])
+            class_name = id2classname[class_id]
+            card_types[class_name] = card_types.get(class_name, 0) + 1
+    
+    stats_text = f"总检测卡片数: {total_cards}\n"
+    for card_type, count in card_types.items():
+        stats_text += f"{card_type}: {count}\n"
+    
+    return image_rgb, stats_text, "预览生成成功"
+
 # 构建 gradio app 界面
 with gr.Blocks(title="YOLOv8 到 OBB 格式转换器") as demo:
     gr.Markdown("# YOLOv8 注释格式转换为 OBB 格式")
@@ -273,26 +427,69 @@ with gr.Blocks(title="YOLOv8 到 OBB 格式转换器") as demo:
             # 加载文件
             file_drop_files = gr.Dropdown(label="文件选择", choices=[], interactive=True)
             load_status = gr.Textbox(label="加载状态", interactive=False)
+            
+            # 预览模式选择
+            preview_mode = gr.Radio(
+                label="预览模式",
+                choices=["边界框预览", "OBB预览", "卡片信息预览"],
+                value="边界框预览",
+                interactive=True
+            )
+            
+            # 启用预览开关
+            enable_preview = gr.Checkbox(label="启用增强预览", value=True)
+    
+    with gr.Row():
+        with gr.Column():
             # 原始图片
             origin_image = gr.Image(label="原始图片", interactive=False)
+        with gr.Column():
+            # 增强预览图片
+            enhanced_preview_image = gr.Image(label="增强预览", interactive=False)
     
     with gr.Row():
         with gr.Column():
             # 转换后的图片
             after_image = gr.Image(label="转换后的图片", interactive=False)
         with gr.Column():
+            # 预览统计信息
+            preview_stats = gr.Textbox(label="检测统计", interactive=False, lines=10)
+            
             # 转换按钮
             convert_btn = gr.Button("转换")
+            # 预览按钮
+            preview_btn = gr.Button("刷新预览")
             # 保存按钮
 
+    # 事件绑定
     convert_btn.click(fn=convert_yolo_det_to_obb, inputs=[image_dir, annotation_dir, file_drop_files], outputs=[
         after_image
     ])
+
+    preview_btn.click(
+        fn=enhanced_preview,
+        inputs=[image_dir, annotation_dir, file_drop_files, preview_mode],
+        outputs=[enhanced_preview_image, preview_stats, load_status]
+    )
 
     file_drop_files.change(
         fn=load_origin_image,
         inputs=[image_dir,  annotation_dir, file_drop_files],
         outputs=origin_image 
+    )
+    
+    # 当文件选择变化时，自动刷新预览
+    file_drop_files.change(
+        fn=enhanced_preview,
+        inputs=[image_dir, annotation_dir, file_drop_files, preview_mode],
+        outputs=[enhanced_preview_image, preview_stats, load_status]
+    )
+    
+    # 当预览模式变化时，自动刷新预览
+    preview_mode.change(
+        fn=enhanced_preview,
+        inputs=[image_dir, annotation_dir, file_drop_files, preview_mode],
+        outputs=[enhanced_preview_image, preview_stats, load_status]
     )
     
     # 绑定加载目录按钮点击事件
